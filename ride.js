@@ -867,7 +867,7 @@ async function send() {
   const say = (h, p) => { card.querySelector('h1').textContent = h; card.querySelector('p').textContent = p; };
   if (result) {
     $('ohead').textContent = `All that took ${result.ms} ms.`;
-    $('oline').textContent = stats.requests1d ? `${stats.requests1d.toLocaleString('en-US')} calls like this one in the last day.` : 'Every site I host makes this trip, all day long.';
+    $('oline').textContent = 'Every site I host makes this trip, all day long.';
   } else {
     say('Well, this is awkward.', `My homelab didn\'t answer. You can still take the ride. The path was read from the homelab on ${CAPTURED}.`);
     $('ohead').textContent = 'That is the whole trip.';
