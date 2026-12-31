@@ -40,6 +40,8 @@ const LANE = 6.84;
 const VMS = [['control-plane-1', 4, 3], ['worker-1', 10, 9], ['worker-2', 10, 9], ['worker-3', 10, 9]];
 // The live number of pods on a machine, or nothing until the answer is in.
 const podsOn = (name) => stats?.perNode.find((n) => n.name.endsWith(`prod-a-${name}`))?.pods;
+// The one total. The rack screen, the words and the last card all show it.
+const podTotal = () => stats.perNode.reduce((n, v) => n + (v.pods ?? 0), 0);
 const BIG = { 'worker-1': ['dns', 'traefik'], 'worker-2': ['cloudflared'], 'worker-3': ['spa', 'api'], 'control-plane-1': [] };
 // Seconds the camera takes to pull all the way back out.
 const BACK = 6 * BEAT;
@@ -119,7 +121,7 @@ function plan() {
       head: "A tunnel, so no open ports.", say: "" },
     { rect: box(g.rack, -10, -10, 544, 332), go: 4, hold: 0, late: 3, crumb: ['Homelab', 'Node 1'], hops: [],
       path: wired, gaps, dashed: gaps.at(-1),
-      head: "My homelab.", say: stats ? `Kubernetes runs ${VMS.reduce((n, [vm]) => n + (podsOn(vm) ?? 0), 0)} pods.` : 'It runs Kubernetes.' },
+      head: "My homelab.", say: stats ? `Kubernetes runs ${podTotal()} pods.` : 'It runs Kubernetes.' },
     { rect: near('cloudflared'), go: 4, hold: 4, crumb: ['Node 1', 'worker-2', 'cloudflared'], hops: [3],
       path: [wired.at(-1), top('cloudflared')],
       head: "The tunnel ends in a pod.", say: "It needs Traefik, so it asks DNS." },
@@ -505,7 +507,8 @@ const PAGE_SECONDS = 12 * BEAT;
 let wall = 0;
 let stats = null;
 // The words at node 1 hold the live count, so the stops are planned again.
-function learn(d) { stats = d; plan(); }
+// fleet-hub is a second cluster that this trip never enters, so every count here leaves it out.
+function learn(d) { stats = { ...d, perNode: d.perNode.filter((n) => !n.name.startsWith('fleet-hub')) }; plan(); }
 fetch(TARGET).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && !stats) learn(d); }).catch(() => {});
 function drawKiosk(k) {
   shape(0, 0, 210, 80, { fill: K.page, line: C.ink, k, px: 2, r: 4 });
@@ -516,17 +519,17 @@ function drawKiosk(k) {
   shape(166, 19, 14, 14, { fill: [K.blue, K.pink][page], r: 7 }); text(['Cluster', 'Pods'][page], 193, 34, 26, K.label, o);
   if (stats) [clusterPage, podsPage][page](stats.perNode.filter((n) => n.role !== 'host'), p, o, clock);
 }
-const machine = (name) => (name.startsWith('fleet-hub') ? 'fleet-hub' : name.includes('control') ? 'control plane' : name.replace(/.*worker-/, 'worker '));
+const machine = (name) => (name.includes('control') ? 'control plane' : name.replace(/.*worker-/, 'worker '));
 function clusterPage(vms, p, o, clock) {
   const host = stats.perNode.find((n) => n.role === 'host');
   text(`node-1  ·  Proxmox VE${host ? `  ·  ${host.cores} threads` : ''}`, 20, 60, 14, K.label, o);
   if (host?.temperatureC != null) { text('CPU temperature', 1010, 34, 15, K.label, { ...o, align: 'right' }); text(`${Math.round(host.temperatureC)} °C`, 1022, 35, 21, K.white, o); }
-  text('VMs', 1200, 34, 15, K.label, { ...o, align: 'right' }); text(String(vms.length), 1212, 35, 21, K.white, o);
+  text('Machines', 1200, 34, 15, K.label, { ...o, align: 'right' }); text(String(vms.length), 1212, 35, 21, K.white, o);
   // Node 1, with a dashed arrow running to each machine on it.
   for (let i = 0; i < 3; i++) shape(32, 207 + i * 12, 30, 9, { line: K.blue, k: o.k, px: 1.2, r: 2 });
   text('node-1', 47, 262, 16, K.white, { ...o, align: 'center' });
   vms.forEach((n, i) => {
-    const y = 90 + i * 61.5, tip = [130, y + 18], turn = Math.atan2(tip[1] - 224, tip[0] - 72);
+    const y = 90 + i * 82, tip = [130, y + 18], turn = Math.atan2(tip[1] - 224, tip[0] - 72);
     ctx.beginPath(); ctx.moveTo(72, 224); ctx.lineTo(...tip); ctx.setLineDash([8, 6]); ctx.lineDashOffset = -clock * 24;
     ctx.strokeStyle = K.cyan; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
     ctx.save(); ctx.translate(...tip); ctx.rotate(turn); ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(-14, -8); ctx.lineTo(-14, 8); ctx.fillStyle = K.cyan; ctx.fill(); ctx.restore();
@@ -565,19 +568,16 @@ function flow(names, lists, x, y, p, o) {
 // One pink square per running pod, stacked from the bottom.
 function podsPage(vms, p, o) {
   shape(21, 60, 236, 306, { fill: K.card, r: 12 }); shape(38, 78, 30, 10, { fill: K.pink, r: 4 });
-  text('Pods running', 38, 114, 18, K.label, o); text(String(Math.round(vms.reduce((n, v) => n + v.pods, 0) * p)), 38, 330, 84, K.white, o);
-  text('fleet-hub', 284, 21, 18, K.white, o); text('prod-a', 440, 21, 18, K.white, o);
-  shape(280, 28, 146, 9, { fill: '#5b6678' }); shape(436, 28, 826, 9, { fill: '#5b6678' });
-  let x = 280;
+  text('Pods running', 38, 114, 18, K.label, o); text(String(podTotal()), 38, 330, 84, K.white, o);
+  text('prod-a', 284, 21, 18, K.white, o); shape(280, 28, 982, 9, { fill: '#5b6678' });
   vms.forEach((n, i) => {
-    const cols = i ? 8 : 6, rows = 12, w = i ? 200 : 146, c = w / cols;
-    text(machine(n.name).replace('fleet-hub', 'control plane'), x + 4, 57, 15, K.white, { ...o, fit: w - 46 }); text(String(n.pods), x + w - 4, 57, 15, K.label, { ...o, align: 'right' });
+    const cols = 10, rows = 12, w = 238, c = w / cols, x = 280 + i * (w + 10);
+    text(machine(n.name), x + 4, 57, 15, K.white, { ...o, fit: w - 46 }); text(String(n.pods), x + w - 4, 57, 15, K.label, { ...o, align: 'right' });
     for (const lit of [0, 1]) {
       ctx.beginPath();
       for (let j = lit ? 0 : n.pods; j < (lit ? n.pods * p : cols * rows); j++) ctx.rect(x + (j % cols) * c, 370 - (Math.floor(j / cols) + 1) * 24.4, c - 2, 22.4);
       ctx.fillStyle = lit ? K.pink : K.off; ctx.fill();
     }
-    x += w + (i ? 9 : 10);
   });
 }
 
@@ -673,7 +673,7 @@ const DRAW = {
   })), 41),
 };
 // What homelab-stats said, in plain words.
-const answer = () => (stats ? [['Pods running', String(stats.perNode.reduce((n, v) => n + (v.pods ?? 0), 0))], ['Machines ready', `${stats.nodes.ready} of ${stats.nodes.total}`], ['Apps up to date', `${stats.apps.synced} of ${stats.apps.total}`]] : []);
+const answer = () => (stats ? [['Pods running', String(podTotal())], ['Machines ready', `${stats.nodes.ready} of ${stats.nodes.total}`], ['Apps up to date', `${stats.apps.synced} of ${stats.apps.total}`]] : []);
 function drawLink(k) {
   // The locked line between this site and homelab-stats, with one certificate at each end.
   [[52, 'roundtrip'], [111, 'homelab-stats']].forEach(([x, who], n) => grow(hit(9, n + 1), x + 21, 34, () => {
