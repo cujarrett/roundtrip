@@ -1,0 +1,13 @@
+{
+  "name": "roundtrip",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Press one button and follow a real request to the homelab and back",
+  "author": "Matt Jarrett",
+  "scripts": {
+    "start": "http-server -a 127.0.0.1 -p 4200 -c-1 -P https://mattjarrett.dev"
+  },
+  "devDependencies": {
+    "http-server": "14.1.1"
+  }
+}

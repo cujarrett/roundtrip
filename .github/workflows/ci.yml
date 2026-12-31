@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    # A pull request builds the image as a check and pushes nothing.
+    uses: cujarrett/homelab/.github/workflows/build-image.yml@main
+    with:
+      image: ghcr.io/cujarrett/roundtrip
+      tags: |
+        ghcr.io/cujarrett/roundtrip:sha-${{ github.sha }}
+        ghcr.io/cujarrett/roundtrip:latest
+      cache-scope: roundtrip
+      check-only: ${{ github.event_name == 'pull_request' }}
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # The called workflow signs in with the App key alone.
+    permissions: {}
+    uses: cujarrett/homelab-workspaces/.github/workflows/update-image-tag.yml@main
+    secrets:
+      app_private_key: ${{ secrets.HOMELAB_WORKSPACES_APP_KEY }}
