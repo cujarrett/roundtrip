@@ -80,7 +80,7 @@
         #say { font-size: clamp(16px, 4.3vw, 20px); text-wrap: pretty; }
         #keys { display: grid; grid-auto-flow: column; grid-auto-columns: auto; }
         #keys button { min-height: 44px; padding: 6px 2px; font-size: 16px; }
-        .card { inset: 0; height: auto; text-align: left; align-items: stretch; padding: calc(28px + var(--top)) 20px calc(50px + var(--bottom)); justify-content: space-between; }
+        .card { inset: 0; height: auto; align-items: stretch; padding: calc(28px + var(--top)) 20px calc(50px + var(--bottom)); justify-content: space-between; }
         #outro { padding-top: calc(78px + var(--top)); }
         .card h1 { font-size: clamp(34px, 9.6vw, 72px); margin: 8px 0 0; }
         .card h1 + div { margin-top: auto; }
@@ -91,7 +91,6 @@
       }
       /* Half a laptop screen is too wide for a button across the whole page. */
       @media (orientation: portrait) and (min-width: 600px) and (max-width: 999px) {
-        .card { text-align: center; }
         .card .go { width: auto; padding: 14px 40px; }
       }
       @media (orientation: landscape) and (max-height: 480px) {
@@ -138,7 +137,7 @@
     <section id="intro" class="card">
       <h1>How my homelab works, from click to metal.</h1>
       <div>
-        <p>Send a real request and ride along in slow motion.</p>
+        <p>Ride a real request in slow motion.</p>
         <button class="go" id="send">Send it<canvas id="cat" width="144" height="144" aria-hidden="true"></canvas></button>
       </div>
     </section>
