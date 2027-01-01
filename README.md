@@ -10,10 +10,7 @@ The numbers come from [homelab-stats](https://github.com/cujarrett/homelab-stats
 |---|---|
 | `index.html` | The page, its styles and the start and end screens |
 | `ride.js` | The drawing, the camera and the buttons |
-| `hops.js` | Each stop's facts and the command that proves them |
 | `cat.png` | Seven frames of the vibing cat meme, which nods in the start and end buttons. It is not covered by this repo's license |
-
-The facts in `hops.js` were read from the live cluster. Update them when the cluster changes.
 
 ## Run it locally
 

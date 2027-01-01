@@ -11,13 +11,12 @@
       /* Served from here, so a visit reaches no other company's servers. */
       :root { --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px); --bg: #4b22ff; --dark: #17075c; --cream: #ffffff; --lime: #8fff00; --mut: #c3b8ff; --sub: #ddd6ff; --ui: 1; --far: 1; --side: max(16px, calc(50% - 740px)); }
       /* ride.js raises --ui on big screens, so the words and buttons grow with the picture. */
-      #top, #ctl, #drawer { zoom: var(--ui); }
+      #top, #ctl { zoom: var(--ui); }
       * { box-sizing: border-box; }
       [hidden] { display: none !important; }
       html { color-scheme: dark; background: var(--bg); overscroll-behavior: none; }
       body { min-height: 100dvh; margin: 0; background: var(--bg); color: var(--cream); font: 500 15px/1.45 system-ui, sans-serif; overflow: hidden; }
       #c { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; touch-action: none; }
-      .mono { font-family: ui-monospace, Menlo, monospace; }
       button { font: inherit; font-weight: 700; font-size: 15px; line-height: 1; cursor: pointer; border: 0; border-radius: 999px; color: var(--cream); background: var(--dark); padding: 10px 14px; }
       button:focus-visible, a:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; }
 
@@ -37,11 +36,10 @@
       #now.off { opacity: 0; transform: translateY(8px); }
       #head { margin: 0 0 6px; font-weight: 800; font-size: 36px; line-height: 1; letter-spacing: -0.025em; }
       /* Headlines are white and the lines under them are a step softer. */
-      #say, .card p, #made, .dsay { color: var(--sub); }
+      #say, .card p, #made { color: var(--sub); }
       #say { font-size: 18px; line-height: 1.4; min-height: 1.4em; }
       #keys { display: flex; gap: 8px; flex: none; }
       #keys button { min-height: 40px; padding: 6px 15px; font-size: 17px; background: none; color: var(--cream); box-shadow: inset 0 0 0 2px var(--cream); }
-      #keys #prove { background: var(--lime); color: var(--dark); box-shadow: none; }
 
       .card { position: fixed; inset: 0 0 auto; height: var(--lid); padding: 16px 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
       .card button { pointer-events: auto; }
@@ -52,22 +50,12 @@
       #cat { width: 1em; height: 1em; margin-left: 0.3em; vertical-align: -0.15em; }
       .card .go:disabled { opacity: 0.5; cursor: default; }
 
-      #made { position: fixed; inset: auto 0 calc(14px + var(--bottom)); text-align: center; font-size: calc(14px * var(--far)); font-weight: 600; }
-      #made a { color: inherit; text-underline-offset: 3px; }
-
-      #drawer { z-index: 2; position: fixed; inset: calc(var(--panel) + 28px) var(--side) 16px auto; width: min(460px, 100vw); border-radius: 22px; background: var(--dark); border: 2.5px solid var(--cream); padding: 22px 24px 28px; overflow: auto; }
-      #drawer h2 { font-weight: 900; text-transform: uppercase; font-size: 48px; line-height: 0.9; margin: 8px 0 6px; padding-right: 84px; }
-      #drawer h3 { font-weight: 700; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mut); margin: 22px 0 8px; }
-      #drawer p { margin: 0 0 6px; }
-      .dsay { font-size: 18px; line-height: 1.35; margin-top: 12px !important; }
-      #drawer dl { margin: 0; }
-      #drawer dt { font-weight: 800; margin-top: 8px; }
-      #drawer dd { margin: 0; color: var(--cream); }
-      #drawer pre { margin: 0; padding: 12px; background: var(--bg); color: var(--cream); font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .letter span { display: block; }
-      .letter .hot { background: var(--lime); color: var(--dark); }
-      #drawer a { color: var(--lime); font-weight: 700; }
-      #close { position: absolute; top: 14px; right: 14px; background: var(--cream); color: var(--dark); }
+      /* A strip across the whole bottom edge, so a tap that misses the link never lands on the picture and starts the ride. */
+      #made { position: fixed; inset: auto 0 0; padding: 14px 0 calc(14px + var(--bottom)); text-align: center; font-size: calc(14px * var(--far)); font-weight: 600; }
+      #made a { position: relative; color: inherit; text-underline-offset: 3px; }
+      #made a::after { content: ""; position: absolute; inset: -14px -12px; }
+      /* Only small screens keep the footer during the ride. Their rules below show it and make room. */
+      .riding #made { display: none; }
 
       @media (orientation: portrait) and (max-width: 999px) {
         #top { inset: calc(6px + var(--top)) 10px auto; padding: 4px 16px 12px; background: var(--dark); border-radius: 22px; border: 2.5px solid var(--cream); }
@@ -75,19 +63,19 @@
         /* A finger-sized target around a small button. */
         #zoom::after { content: ""; position: absolute; inset: -9px; }
         #crumb { font-size: 13px; max-width: calc(100% - 96px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        #ctl { inset: auto 10px calc(10px + var(--bottom)); height: 236px; padding: 20px 18px 16px; gap: 10px; flex-direction: column; align-items: stretch; border-radius: 28px; }
+        #ctl { inset: auto 10px calc(10px + var(--bottom)); height: 266px; padding: 20px 18px 46px; gap: 10px; flex-direction: column; align-items: stretch; border-radius: 28px; }
         #head { font-size: clamp(28px, 7.6vw, 40px); margin-bottom: 8px; text-wrap: balance; }
         #say { font-size: clamp(16px, 4.3vw, 20px); text-wrap: pretty; }
         #keys { display: grid; grid-auto-flow: column; grid-auto-columns: auto; }
         #keys button { min-height: 44px; padding: 6px 2px; font-size: 16px; }
-        .card { inset: 0; height: auto; align-items: stretch; padding: calc(28px + var(--top)) 20px calc(50px + var(--bottom)); justify-content: space-between; }
+        .card { inset: 0; height: auto; align-items: stretch; padding: calc(28px + var(--top)) 20px calc(58px + var(--bottom)); justify-content: space-between; }
+        #made { padding-bottom: calc(22px + var(--bottom)); }
+        .riding #made { display: block; }
         #outro { padding-top: calc(78px + var(--top)); }
         .card h1 { font-size: clamp(34px, 9.6vw, 72px); margin: 8px 0 0; }
         .card h1 + div { margin-top: auto; }
         .card p { max-width: none; font-size: 16px; margin-bottom: 12px; }
         .card .go { width: 100%; padding: 14px; }
-        #drawer { inset: 0; width: auto; border: 0; border-radius: 0; padding-top: calc(18px + var(--top)); padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
-        #close { top: calc(12px + var(--top)); }
       }
       /* Half a laptop screen is too wide for a button across the whole page. */
       @media (orientation: portrait) and (min-width: 600px) and (max-width: 999px) {
@@ -102,6 +90,8 @@
         #keys { gap: 5px; }
         #keys button { min-height: 44px; padding: 6px 11px; font-size: 15px; }
         #outro p { display: none; }
+        #made { padding: 6px 0 calc(8px + var(--bottom)); font-size: 13px; }
+        .riding #made { display: block; background: var(--dark); }
         .card p { font-size: 14px; margin-bottom: 8px; }
         .card .go { padding: 9px 20px; }
       }
@@ -125,14 +115,8 @@
         <button id="back">Back</button>
         <button id="play">Pause</button>
         <button id="next">Next</button>
-        <button id="prove">Details</button>
       </div>
     </section>
-
-    <aside id="drawer" hidden aria-label="Proof for this stop">
-      <button id="close">Close</button>
-      <div id="dlist"></div>
-    </aside>
 
     <section id="intro" class="card">
       <h1>How my homelab works, from click to metal.</h1>

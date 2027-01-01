@@ -1,11 +1,13 @@
-import { CAPTURED, HOPS, SITE, URL as TARGET } from './hops.js';
-
 // One flat drawing holds everything: your screen, Cloudflare, the rack, the node, the pods and the code.
 // The camera is the only thing that moves. Each part sits inside the one before it.
 
 // The whole ride keeps time at 122 beats a minute, the pace of the cat's nod in its own video.
 // Trips and stops last whole beats, so every landing hits a beat.
 const BEAT = 60 / 122;
+
+// This site is the app on the trip. Its name comes from wherever it is served.
+const SITE = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'roundtrip.mattjarrett.dev' : location.hostname;
+const TARGET = '/api/stats/cluster?range=1d';
 
 // Three depths of violet, white lines, and lime for the request and where it is now.
 const C = { field: '#4b22ff', deep: '#3614cc', darkest: '#17075c', ink: '#ffffff', soft: '#c3b8ff', sub: '#ddd6ff', lime: '#8fff00' };
@@ -22,7 +24,7 @@ const ctx = $('c').getContext('2d', { alpha: false });
 // wide: there is room for one bar of words across the top. Half a big screen has that and still stacks the route.
 let W, H, dpr, row, wide, ui = 1, far = 1, inset = { top: 0, bottom: 0 };
 let spots, stops = [], T, tOut, t = 0, cur = 0, shown = '', result = null;
-let playing = false, started = false, ended = false, drawerOpen = false, rush = null, jump = null, last = 0;
+let playing = false, started = false, ended = false, rush = null, jump = null, last = 0;
 // zoom: 0 is the stop's own view and 1 is the whole route.
 let zoom = 0, zoomTo = 0, zoomAt = '';
 
@@ -38,11 +40,17 @@ const box = (g, x, y, w, h) => ({ x: g.x + x * g.s, y: g.y + y * g.s, w: w * g.s
 const LANE = 6.84;
 // Each machine is a grid of pods: its name, then its columns and rows.
 const VMS = [['control-plane-1', 4, 3], ['worker-1', 10, 9], ['worker-2', 10, 9], ['worker-3', 10, 9]];
-// The live number of pods on a machine, or nothing until the answer is in.
-const podsOn = (name) => stats?.perNode.find((n) => n.name.endsWith(`prod-a-${name}`))?.pods;
+// The live numbers for a machine, or nothing until the answer is in.
+const statsOn = (name) => stats?.perNode.find((n) => n.name.endsWith(`prod-a-${name}`));
 // The one total. The rack screen, the words and the last card all show it.
 const podTotal = () => stats.perNode.reduce((n, v) => n + (v.pods ?? 0), 0);
-const BIG = { 'worker-1': ['dns', 'traefik'], 'worker-2': ['cloudflared'], 'worker-3': ['spa', 'api'], 'control-plane-1': [] };
+const BIG = { 'worker-1': ['dns'], 'worker-2': ['cloudflared', 'traefik'], 'worker-3': ['spa', 'api'], 'control-plane-1': [] };
+// Names for some of the other pods, by tile number. Kubernetes keeps one of each on every worker,
+// or on the control plane, so the names stay true when other pods move.
+const NAMED = {
+  worker: { 40: 'Cilium', 41: 'Longhorn', 42: 'Envoy', 43: 'Alloy', 44: 'Istio', 45: 'SPIRE', 46: 'Node exporter', 47: 'Longhorn CSI', 48: 'SPIRE CSI' },
+  control: { 1: 'Traefik', 2: 'Cilium', 3: 'API server', 5: 'Alloy', 6: 'Envoy', 7: 'Scheduler', 9: 'Node exporter', 10: 'Istio', 11: 'Controller manager' },
+};
 // Seconds the camera takes to pull all the way back out.
 const BACK = 6 * BEAT;
 const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
@@ -60,7 +68,7 @@ function place() {
     vm.tiles = [];
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       if (r < 4 && c < big.length * 4) continue;
-      vm.tiles.push([2 + c * cw + 0.3, 15.5 + r * ch + 0.3, cw - 0.6, ch - 0.6]);
+      vm.tiles.push([2 + c * cw + 0.3, 15.5 + r * ch + 0.3, cw - 0.6, ch - 0.6, NAMED[name.split('-')[0]][r * cols + c]]);
     }
   });
   spots = g;
@@ -105,39 +113,35 @@ function plan() {
   const gaps = runs.slice(0, -1).map(((n) => (run) => (n += run.length))(0));
   // A pod with some of its neighbors showing. Phones stay closer so the words stay readable.
   const near = (id) => (wide ? (phone ? box(g[id], -40, -42, 180, 146) : box(g[id], -50, -42, 200, 170)) : box(g[id], -24, -14, 148, 124));
-  // The request is seen crossing from machine to machine, so this stop is the gap between two of them.
-  const gap = [pt(g.node, 98, 0)[0], lane];
   // The cable goes in behind the top of the rack. The request is out of sight from there to the first cord.
   const roof = [jack[0], g.rack.y], street = track([door, ...(row ? [[850, door[1]], [850, 0], [jack[0], 0]] : [[380, door[1]], [380, 292], [jack[0], 292]]), roof], 50);
   const list = [
-    { rect: phone ? box(g.you, 8, -4, 84, 118) : box(g.you, -8, -6, 116, 84), go: 2, hold: 0, late: 2, crumb: ['Your screen'], hops: [0],
+    { rect: phone ? box(g.you, 8, -4, 84, 118) : box(g.you, -8, -6, 116, 84), go: 2, hold: 0, late: 2, crumb: ['Your screen'],
       path: [device, device],
       head: "Encrypted before it leaves.", say: "" },
-    { rect: box(g.edge, -5, -5, 110, 88), go: 3, hold: 6, crumb: ['Internet', 'Cloudflare'], hops: [1],
+    { rect: box(g.edge, -5, -5, 110, 88), go: 3, hold: 6, crumb: ['Internet', 'Cloudflare'],
       path: track([device, [device[0], floor], [dip, floor], [dip, floor + 2 * turn], [dip + 2 * turn, floor + 2 * turn], [dip + 2 * turn, door[1]], door], turn),
       head: "Cloudflare checks it first.", say: "Attacks and bots stop here." },
-    { rect: box(g.rack, -10, -10, 544, 332), go: 5, hold: 0, late: 1, through: true, crumb: ['Homelab'], hops: [2],
+    { rect: box(g.rack, -10, -10, 544, 332), go: 5, hold: 0, late: 1, through: true, crumb: ['Homelab'],
       path: [...street, jack], gaps: [street.length],
       head: "A tunnel, so no open ports.", say: "" },
-    { rect: box(g.rack, -10, -10, 544, 332), go: 4, hold: 0, late: 3, crumb: ['Homelab', 'Node 1'], hops: [],
+    { rect: box(g.rack, -10, -10, 544, 332), go: 4, hold: 0, late: 3, crumb: ['Homelab', 'Node 1'],
       path: wired, gaps, dashed: gaps.at(-1),
-      head: "My homelab.", say: stats ? `Kubernetes runs ${podTotal()} pods.` : 'It runs Kubernetes.' },
-    { rect: near('cloudflared'), go: 4, hold: 4, crumb: ['Node 1', 'worker-2', 'cloudflared'], hops: [3],
+      head: "My homelab.", say: stats ? `This cluster runs ${podTotal()} pods. I have two clusters.` : 'It runs Kubernetes.' },
+    { rect: near('cloudflared'), go: 4, hold: 4, crumb: ['Node 1', 'worker-2', 'cloudflared'],
       path: [wired.at(-1), top('cloudflared')],
       head: "The tunnel ends in a pod.", say: "It needs Traefik, so it asks DNS." },
-    { rect: near('dns'), go: 4, hold: 4, crumb: ['Node 1', 'worker-1', 'CoreDNS'], hops: [4, 5],
+    { rect: near('dns'), go: 4, hold: 4, crumb: ['Node 1', 'worker-1', 'CoreDNS'],
       path: hop(top('cloudflared'), top('dns'), lane, bend),
       head: "DNS finds the Service.", say: "Pods come and go. A Service keeps one address." },
-    { rect: box(g.node, 68, -5, 60, 34), go: 6, hold: 4, crumb: ['Node 1', 'worker-2 to worker-1', 'Pod network'], hops: [5],
-      path: [...hop(top('dns'), top('cloudflared'), lane, bend), ...track([top('cloudflared'), [top('cloudflared')[0], lane], gap], bend)],
-      head: "The pod network links machines.", say: "Cilium, my CNI plugin, carries it to worker-1." },
-    { rect: near('traefik'), go: 4, hold: 4, crumb: ['Node 1', 'worker-1', 'Traefik'], hops: [6, 7],
-      path: track([gap, [top('traefik')[0], lane], top('traefik')], bend),
+    { rect: near('traefik'), go: 4, hold: 4, crumb: ['Node 1', 'worker-2', 'Traefik'],
+      // The answer goes back to cloudflared, which then calls Traefik next door.
+      path: [...hop(top('dns'), top('cloudflared'), lane, bend), ...hop(top('cloudflared'), top('traefik'), lane, bend)],
       head: "Traefik picks the site.", say: "The control plane gave it the HTTPRoute ahead of time." },
-    { rect: near('spa'), go: 4, hold: 4, crumb: ['Node 1', 'worker-3', 'roundtrip'], hops: [8],
+    { rect: near('spa'), go: 4, hold: 4, crumb: ['Node 1', 'worker-3', 'roundtrip'],
       path: hop(top('traefik'), top('spa'), lane, bend),
       head: "This pod served your page.", say: "Now it asks homelab-stats for live numbers." },
-    { rect: wide ? (phone ? box(g.spa, -10, -42, 221, 146) : box(g.spa, -30, -42, 261, 170)) : box(g.spa, -2, -22, 205, 124), go: 4, hold: 6, crumb: ['Node 1', 'worker-3', 'homelab-stats'], hops: [9, 10, 11],
+    { rect: wide ? (phone ? box(g.spa, -10, -42, 221, 146) : box(g.spa, -30, -42, 261, 170)) : box(g.spa, -2, -22, 205, 124), go: 4, hold: 6, crumb: ['Node 1', 'worker-3', 'homelab-stats'],
       path: hop(top('spa'), pt(g.api, 64, -1), lane, bend),
       head: "Istio checks both IDs.", say: "Then my Go app answers." },
   ];
@@ -179,12 +183,12 @@ function pace(i, time) {
 // Each view fits a box into the part of the screen the words leave free.
 function free() {
   if (wide) {
-    const top = panel() + 32 * ui, w = W - 48, h = H - top - 16;
+    const top = panel() + 32 * ui, w = W - 48, h = H - top - (H < 480 ? 40 + inset.bottom : 16);
     // On a big screen the picture stops growing and sits in the middle.
     const fw = Math.min(w, 1100 * ui), fh = Math.min(h, 800 * ui);
     return { x: (W - fw) / 2, y: top + (h - fh) / 2, w: fw, h: fh };
   }
-  return { x: 12, y: inset.top + 84, w: W - 24, h: H - 236 - inset.bottom - inset.top - 112 };
+  return { x: 12, y: inset.top + 84, w: W - 24, h: H - 266 - inset.bottom - inset.top - 112 };
 }
 // The whole route, under the title at the start and the end.
 const all = () => (row ? { x: -20, y: -10, w: 1532, h: 430 } : { x: -8, y: -12, w: 636, h: 722 });
@@ -312,7 +316,7 @@ const FACE = 144, FACES = 7;
 const cat = Object.assign(new Image(), { src: 'cat.png' });
 let pulse = 0, nod = 0;
 function moveCat(dt) {
-  const riding = started && !ended, going = riding && playing && !drawerOpen && !rush && !jump;
+  const riding = started && !ended, going = riding && playing && !rush && !jump;
   pulse += dt / BEAT;
   if (going) { const off = t / BEAT - pulse; pulse += (off - Math.round(off)) * (1 - Math.exp(-dt * 3)); }
   nod += ((!calm && (!riding || going || rush || jump) ? 1 : 0) - nod) * (1 - Math.exp(-dt * 5));
@@ -424,13 +428,13 @@ function drawEdge(k) {
   shape(0, 0, 100, 78, { ...edge(a), fill: blend(C.deep, C.darkest, a), k, r: 7 });
   text('Cloudflare', 6, 14, 10, C.ink, { ...o, weight: 800 }); text(site, 94, 14, 5.4, C.sub, { ...o, align: 'right', weight: 600 });
   [['Is it an attack?', 'No'], ['Is it a bot?', 'No']].forEach(([q, ans], i) => {
-    const y = 21 + i * 13, size = hit(1, i + 1);
+    const y = 21 + i * 13, size = hit(1, i);
     shape(6, y, 88, 10.6, { fill: slot, r: 3 }); text(q, 10, y + 7, 5, C.ink, { ...o, weight: 600 });
     shape(77, y + 1.8, 14, 7, { line: C.ink, k, px: 1, alpha: 0.5, r: 3.5 });
     grow(size, 84, y + 5.3, () => { shape(77, y + 1.8, 14, 7, { fill: C.lime, r: 3.5 }); text(ans, 84, y + 7, 4.8, C.darkest, { ...o, align: 'center', weight: 800 }); });
   });
   shape(6, 48, 88, 24, { fill: slot, r: 4 }); text('Added to your request', 10, 54.5, 3.9, C.soft, { ...o, weight: 600 });
-  ['cf-connecting-ip: <your address>', `cf-ipcity: ${city}`].forEach((l, i) => { grow(hit(1, i + 3), [50, 36][i], 60 + i * 6.6, () => text(l, 10, 61.4 + i * 6.6, 3.9, C.lime, { ...o, font: MONO, weight: 600, fit: 80 })); });
+  ['cf-connecting-ip: <your address>', `cf-ipcity: ${city}`].forEach((l, i) => { grow(hit(1, i + 2), [50, 36][i], 60 + i * 6.6, () => text(l, 10, 61.4 + i * 6.6, 3.9, C.lime, { ...o, font: MONO, weight: 600, fit: 80 })); });
 }
 
 // The rack's fine lines. Coordinates come from docs/homelab-2/rack.html in the homelab repo.
@@ -606,16 +610,21 @@ function drawNode(k) {
 }
 
 function drawVm(name, k) {
-  const count = podsOn(name);
+  // My public apps on this machine right now. They fill the first free tiles.
+  const live = statsOn(name), count = live?.pods, apps = [...(live?.apps ?? [])];
   shape(0, 0, 100, 100, { fill: C.darkest, line: C.ink, k, px: 2, r: 5 });
   text(name, 3, 7.4, 5.6, C.ink, { weight: 800, k, fit: 58 });
-  if (count) text(`${count} pods`, 97, 7.4, 4.4, C.soft, { weight: 600, align: 'right', k });
+  if (count) text(`${count} pods`, 97, 7.4, 4.4, C.lime, { weight: 600, align: 'right', k });
   // One tile for each other pod. The ones on the path have their own cards.
-  for (const [x, y, w, h] of spots[name].tiles.slice(0, count && count - BIG[name].length)) shape(x, y, w, h, { fill: C.deep, line: C.ink, k, px: 1, alpha: 0.4, r: 1.6 });
+  for (const [x, y, w, h, system] of spots[name].tiles.slice(0, count && count - BIG[name].length)) {
+    shape(x, y, w, h, { fill: C.deep, line: C.ink, k, px: 1, alpha: 0.4, r: 1.6 });
+    const label = system ?? apps.shift();
+    label?.split(' ').forEach((word, i, all) => text(word, x + w / 2, y + h / 2 + w * (0.06 + 0.22 * (i - (all.length - 1) / 2)), w * 0.19, C.sub, { weight: 700, align: 'center', fit: w * 0.84, k }));
+  }
 }
 
 // Every pod on the path: its real name, its job in plain words, then what it does to the request.
-const STOP_OF = { cloudflared: [4], dns: [5], traefik: [7], spa: [8, 9], api: [9] };
+const STOP_OF = { cloudflared: [4], dns: [5], traefik: [6], spa: [7, 8], api: [8] };
 function card(id, k, name, job, inner, top = 31) {
   const h = spots[id].h, o = { k }, a = Math.max(...STOP_OF[id].map(lit)), p = pop(STOP_OF[id][0]);
   ctx.translate(50, h / 2); ctx.scale(p, p); ctx.translate(-50, -h / 2);
@@ -626,13 +635,14 @@ function card(id, k, name, job, inner, top = 31) {
   shape(5, top, 90, h - top - 5, { fill: blend(C.darkest, C.deep, a), r: 4 });
   inner(o, h);
 }
-// A lime sign on the line. It names the Kubernetes part the request is using, and pops in as the request lands.
-// Each one: stop, whose ruler it uses, x, y, size, kind and name.
-const SIGNS = [[5, 'dns', 80, -12, 1, 'Service', 'kube-dns'], [6, 'node', 98, 0, 0.3, 'CNI', 'pod network'], [8, 'spa', 80, -12, 1, 'Service', 'roundtrip'], [9, 'spa', 123, -12, 1, 'Service', 'homelab-stats']];
-function drawSign([i, id, x, y, small, kind, name]) {
-  const size = small < 1 && !wide ? 1.4 * small : small;
-  if (t >= tOut || t > stops[i].leave) return;
-  at(spots[id], (k) => grow(hit(i, 0) * size, x, y, () => {
+// A lime sign on the line. It names the Kubernetes part the request is using, and pops in on a beat.
+// The CNI sign covers two trips between the same machines: to DNS and back.
+// Each one: stop, the beats it shows from and to, whose ruler it uses, x, y, size, kind and name.
+const SIGNS = [[5, 0, 4, 'dns', 80, -12, 1, 'Service', 'kube-dns'], [5, -3, 7, 'node', 98, LANE, 0.18, 'CNI', 'pod network'], [7, 0, 4, 'spa', 80, -12, 1, 'Service', 'roundtrip'], [8, 0, 6, 'spa', 123, -12, 1, 'Service', 'homelab-stats']];
+function drawSign([i, from, to, id, x, y, small, kind, name]) {
+  const size = (small < 1 && !wide ? 1.4 * small : small) * (1 - step(to - 0.5, to, (t - stops[i].arrive) / BEAT));
+  if (t >= tOut || !size) return;
+  at(spots[id], (k) => grow(hit(i, from) * size, x, y, () => {
     const w = 15 + (kind.length + name.length) * 3.1, o = { k: k * size, weight: 800 };
     shape(x - w / 2, y - 5.5, w, 11, { fill: C.lime, line: C.darkest, k: k * size, px: 3, r: 5.5 });
     text(kind, x - w / 2 + 5, y + 2, 5.4, C.field, o); text(name, x + w / 2 - 5, y + 2, 5.4, C.darkest, { ...o, align: 'right' });
@@ -656,27 +666,27 @@ const DRAW = {
   }),
   traefik: (k) => card('traefik', k, 'Traefik', 'The Gateway. One HTTPRoute per site', (o) => {
     ['mattjarrett.dev', 'jerks.mattjarrett.dev', SITE, 'launchpad.mattjarrett.dev', 'graph.mattjarrett.dev'].forEach((n, i) => {
-      const y = 34 + i * 9.4, ours = i === 2, size = ours ? hit(7, 1) : 0;
+      const y = 34 + i * 9.4, ours = i === 2, size = ours ? hit(6, 1) : 0;
       grow(size, 50, y + 4.3, () => shape(7, y, 86, 8.6, { fill: C.lime, r: 4.3 }));
       if (!ours) shape(10, y + 8.9, 80, 0.01, { line: C.ink, k, px: 1, alpha: 0.25 });
       text(n, 10, y + 6, 4.3, size > 0.5 ? C.darkest : C.soft, { ...o, ...mono, fit: 54 });
-      if (ours) grow(hit(7, 2), 80, y + 4.3, () => text('HTTPRoute', 91, y + 5.9, 4.2, C.darkest, { ...o, weight: 800, align: 'right' }));
+      if (ours) grow(hit(6, 2), 80, y + 4.3, () => text('HTTPRoute', 91, y + 5.9, 4.2, C.darkest, { ...o, weight: 800, align: 'right' }));
     });
   }),
   spa: (k) => card('spa', k, 'roundtrip', 'This site. nginx serves its pages', (o) => {
     text('nginx rule', 10, 50, 4.4, C.soft, { ...o, weight: 600 });
-    grow(hit(8, 1), 35, 57, () => text('/api/stats/', 10, 60, 7.4, C.lime, { ...o, ...mono }));
-    grow(hit(8, 2), 40, 67.5, () => text('goes to homelab-stats', 10, 69.5, 5.4, C.ink, { ...o, weight: 700, fit: 80 }));
+    grow(hit(7, 1), 35, 57, () => text('/api/stats/', 10, 60, 7.4, C.lime, { ...o, ...mono }));
+    grow(hit(7, 2), 40, 67.5, () => text('goes to homelab-stats', 10, 69.5, 5.4, C.ink, { ...o, weight: 700, fit: 80 }));
   }, 41),
-  api: (k) => card('api', k, 'homelab-stats', 'Counts what runs here. Written in Go', (o) => answer().forEach(([name, v], i) => grow(hit(9, i + 3), 50, 51 + i * 11, () => {
+  api: (k) => card('api', k, 'homelab-stats', 'Counts what runs here. Written in Go', (o) => answer().forEach(([name, v], i) => grow(hit(8, i + 3), 50, 51 + i * 11, () => {
     text(name, 10, 53 + i * 11, 5.4, C.ink, { ...o, weight: 600, fit: 48 }); text(v, 90, 53 + i * 11, 6.4, C.lime, { ...o, ...mono, align: 'right' });
   })), 41),
 };
 // What homelab-stats said, in plain words.
-const answer = () => (stats ? [['Pods running', String(podTotal())], ['Machines ready', `${stats.nodes.ready} of ${stats.nodes.total}`], ['Apps up to date', `${stats.apps.synced} of ${stats.apps.total}`]] : []);
+const answer = () => (stats ? [['Pods in this cluster', String(podTotal())], ['Machines ready', `${stats.nodes.ready} of ${stats.nodes.total}`], ['Apps up to date', `${stats.apps.synced} of ${stats.apps.total}`]] : []);
 function drawLink(k) {
   // The locked line between this site and homelab-stats, with one certificate at each end.
-  [[52, 'roundtrip'], [111, 'homelab-stats']].forEach(([x, who], n) => grow(hit(9, n + 1), x + 21, 34, () => {
+  [[52, 'roundtrip'], [111, 'homelab-stats']].forEach(([x, who], n) => grow(hit(8, n + 1), x + 21, 34, () => {
     shape(x, 28.6, 42, 11, { fill: C.darkest, line: C.ink, k, px: 1.5, r: 5.5 });
     text('ID', x + 4, 35.9, 5, C.lime, { k, weight: 800 }); text(who, x + 12.5, 35.7, 4.6, C.ink, { k, weight: 700, fit: 27 });
   }));
@@ -702,9 +712,9 @@ function draw() {
     at(g.rack, drawRack);
     if (open > 0) {
       at(g.node, drawNode);
-      for (let i = 4; i < 9; i++) leg(i);
+      for (let i = 4; i < 8; i++) leg(i);
       for (const id of Object.keys(DRAW)) if (seen(box(g[id], 0, 0, 100, g[id].h))) at(g[id], DRAW[id]);
-      leg(9);
+      leg(8);
       at(g.spa, drawLink);
       SIGNS.forEach(drawSign);
     }
@@ -748,7 +758,7 @@ function frame(now) {
     const p = clamp((now - jump.t0) / (2000 * BEAT));
     jump.p = jump.moving ? 1 - (1 - p) ** 3 : ease(p);
     if (p === 1) jump = null;
-  } else if (started && playing && !drawerOpen && t < T) t = Math.min(T, t + dt);
+  } else if (started && playing && t < T) t = Math.min(T, t + dt);
   // Zooming out never stops the trip. The next stop pulls the camera back in.
   const place = t >= tOut ? 'back' : stopAt(t);
   if (place !== zoomAt) { zoomAt = place; setZoom(0); $('zoom').hidden = place === 'back'; }
@@ -761,7 +771,7 @@ function frame(now) {
   wall = started && !ended ? t : wall + dt;
   draw();
   if (started) hud();
-  if (started && t >= T && !ended) { ended = true; $('outro').hidden = $('made').hidden = false; $('ctl').hidden = true; $('top').hidden = wide; }
+  if (started && t >= T && !ended) { ended = true; $('outro').hidden = false; document.body.className = ''; $('ctl').hidden = true; $('top').hidden = wide; }
   requestAnimationFrame(frame);
 }
 
@@ -784,25 +794,6 @@ function hud() {
   [...$('strip').children].forEach((b, n) => (n === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')));
   $('head').textContent = back ? 'And back to you.' : s.head;
   $('say').textContent = back ? 'The answer returns the same way.' : s.say;
-  $('prove').hidden = back || !s.hops.length;
-  if (drawerOpen) fillDrawer(i);
-}
-function fillDrawer(i) {
-  const el = (tag, o, ...kids) => { const n = Object.assign(document.createElement(tag), o); n.append(...kids); return n; };
-  $('dlist').replaceChildren(...stops[i].hops.map((n) => HOPS[n]).map((h) => el('section', {},
-    el('h2', { textContent: h.name }), el('p', { textContent: h.where }), el('p', { className: 'dsay', textContent: h.say }),
-    el('h3', { textContent: 'What happens here' }),
-    el('dl', {}, ...h.facts.flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })])),
-    el('h3', { textContent: 'The request as it leaves' }), el('p', { textContent: `${h.pkt.from} to ${h.pkt.to}. ${h.pkt.lock}` }),
-    el('pre', { className: 'mono letter' }, ...h.pkt.letter.map((line) => el('span', { textContent: line, className: h.pkt.hot.includes(line) ? 'hot' : '' }))),
-    el('h3', { textContent: 'Check it yourself' }), el('pre', { className: 'mono', textContent: h.proof }),
-    ...(h.src ? [el('p', {}, el('a', { href: h.src, target: '_blank', rel: 'noopener', textContent: 'Read the source on GitHub' }))] : []))));
-  $('drawer').scrollTop = 0;
-}
-function setDrawer(open) {
-  drawerOpen = open;
-  $('drawer').hidden = !open;
-  if (open) fillDrawer(cur);
 }
 function setPlaying(on) {
   playing = on;
@@ -810,7 +801,8 @@ function setPlaying(on) {
 }
 function reopen() {
   ended = false;
-  $('outro').hidden = $('made').hidden = true;
+  $('outro').hidden = true;
+  document.body.className = 'riding';
   $('ctl').hidden = $('top').hidden = false;
 }
 // One stop ahead plays the way there, a little faster, so nothing is skipped over.
@@ -869,7 +861,7 @@ async function send() {
     $('ohead').textContent = `All that took ${result.ms} ms.`;
     $('oline').textContent = 'Every site I host makes this trip, all day long.';
   } else {
-    say('Well, this is awkward.', `My homelab didn\'t answer. You can still take the ride. The path was read from the homelab on ${CAPTURED}.`);
+    say('Well, this is awkward.', 'My homelab didn\'t answer. You can still take the ride.');
     $('ohead').textContent = 'That is the whole trip.';
   }
   // A good answer starts the trip at once. Only the bad news needs a moment to be read.
@@ -919,10 +911,8 @@ function boot() {
   // At the start and the end, a press anywhere on the picture works too.
   $('c').onclick = () => { if (!started) $('send').click(); else if (ended) start(); };
   $('play').onclick = () => setPlaying(!playing);
-  $('prove').onclick = () => setDrawer(!drawerOpen);
-  $('close').onclick = () => setDrawer(false);
   addEventListener('resize', resize);
-  addEventListener('wheel', (e) => { if (drawerOpen) return; e.preventDefault(); setZoom(zoomTo + e.deltaY * (e.ctrlKey ? 0.012 : 0.002)); }, { passive: false });
+  addEventListener('wheel', (e) => { e.preventDefault(); setZoom(zoomTo + e.deltaY * (e.ctrlKey ? 0.012 : 0.002)); }, { passive: false });
   $('zoom').onclick = () => setZoom(zoomTo > 0.5 ? 0 : 1);
   // Pinching in zooms out, the way a phone's own maps do.
   let gap = 0;
@@ -935,7 +925,6 @@ function boot() {
   let moved = 0;
   addEventListener('keydown', (e) => {
     if (e.target.closest?.('button, a') && (e.key === ' ' || e.key === 'Enter')) return;
-    if (e.key === 'Escape') setDrawer(false);
     if (e.key === ' ') {
       e.preventDefault();
       if (e.repeat) return;
