@@ -15,8 +15,8 @@ const SANS = 'system-ui, sans-serif', MONO = 'ui-monospace, Menlo, monospace';
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const mix = (a, b, p) => a + (b - a) * p;
-const ease = (p) => p * p * p * (p * (p * 6 - 15) + 10);
 const step = (a, b, v) => { const p = clamp((v - a) / (b - a)); return p * p * (3 - 2 * p); };
+const ease = (p) => step(0, 1, p);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ctx = $('c').getContext('2d', { alpha: false });
 
@@ -53,8 +53,6 @@ const NAMED = {
 };
 // Seconds the camera takes to pull all the way back out.
 const BACK = 4 * BEAT;
-// The request is back at your screen this many seconds before the end page.
-const LAND = 0.35;
 const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
 
 function place() {
@@ -80,7 +78,8 @@ function place() {
 
 // go is the trip there and hold is the stay, both in beats.
 // Where the camera makes a big move, the words are one short line, so there is time to read them.
-// From cloudflared on, each stop takes eight beats, so the pace stays even.
+// From Cloudflare on, the trip there and the stay are four beats each, so the pace stays even.
+// homelab-stats stays two more, because its answer arrives line by line.
 
 // Every line is straight runs joined by true quarter circles, like bent tube.
 function track(points, r) {
@@ -125,10 +124,10 @@ function plan() {
     { rect: phone ? box(g.you, 8, -4, 84, 118) : box(g.you, -8, -6, 116, 84), go: 4, hold: 0, late: 2, crumb: ['Your screen'],
       path: [device, device],
       head: "Encrypted before it leaves.", say: "" },
-    { rect: box(g.edge, -5, -5, 110, 88), go: 5, hold: 6, crumb: ['Internet', 'Cloudflare'],
+    { rect: box(g.edge, -5, -5, 110, 88), go: 4, hold: 4, crumb: ['Internet', 'Cloudflare'],
       path: track([device, [device[0], floor], [dip, floor], [dip, floor + 2 * turn], [dip + 2 * turn, floor + 2 * turn], [dip + 2 * turn, door[1]], door], turn),
       head: "Cloudflare checks it first.", say: "Attacks and bots stop here." },
-    { rect: whole, go: 5, hold: 0, late: 1, through: true, crumb: ['Homelab'],
+    { rect: whole, go: 4, hold: 0, late: 1, through: true, crumb: ['Homelab'],
       path: [...street, jack], gaps: [street.length],
       head: "A tunnel, so no open ports.", say: "" },
     { rect: whole, go: 4, hold: 0, late: 3, crumb: ['Homelab', 'Node 1'],
@@ -154,11 +153,11 @@ function plan() {
   let at = 0;
   stops = list.map((s) => { const d = at, go = s.go * BEAT, a = d + go; at = a + s.hold * BEAT; return { ...s, go, depart: d, arrive: a, leave: at, len: lengths(s.path, s.gaps) }; });
   tOut = at;
-  T = tOut + BACK + 2 * BEAT;
+  T = tOut + BACK + BEAT;
   // The way back is one line through every leg. Each moment's share of it grows with the view,
   // so the request crosses the screen at one speed while the camera pulls out.
   home = [0];
-  for (let n = 1; n <= 240; n++) home.push(home[n - 1] + viewBack(tOut + (n / 240) * (T - LAND - tOut)).w * step(0, 0.15, n / 240) * (1 - step(0.85, 1, n / 240)));
+  for (let n = 1; n <= 240; n++) home.push(home[n - 1] + viewBack(tOut + (n / 240) * (T - tOut)).w * step(0, 0.15, n / 240) * (1 - step(0.93, 1, n / 240)));
 }
 // A gap counts as a short step however far apart its ends are.
 function lengths(p, gaps = []) {
@@ -251,11 +250,13 @@ function requestAt(time) {
     const i = stopAt(time);
     return along(stops[i], pace(i, time));
   }
-  const p = 240 * clamp((time - tOut) / (T - LAND - tOut)), n = Math.min(239, Math.floor(p));
+  const p = 240 * clamp((time - tOut) / (T - tOut)), n = Math.min(239, Math.floor(p));
   let i = stops.length - 1, gone = (mix(home[n], home[n + 1], p - n) / home[240]) * stops.reduce((sum, s) => sum + s.len.at(-1), 0);
   while (i > 1 && gone > stops[i].len.at(-1)) gone -= stops[i--].len.at(-1);
-  cabled = i > 3 ? 0 : i < 3 ? 1 : step(0, 60, gone);
-  return along(stops[i], 1 - gone / stops[i].len.at(-1));
+  const left = stops[i].len.at(-1) - gone;
+  // It is a ball again as it comes out of the last cable.
+  cabled = i > 3 ? 0 : i === 3 ? step(0, 60, gone) : i === 1 ? step(0, 60, left) : 1;
+  return along(stops[i], left / stops[i].len.at(-1));
 }
 
 // ---- Drawing ----
@@ -727,16 +728,17 @@ function draw() {
   if (started) drawRequest();
 }
 // The request stretches as it speeds up and sends out a ring where it lands.
-// It grows as it leaves the button and shrinks back in at the end, so no ball sits on the button.
+// It grows as it leaves one button, and at the end it becomes the next one.
+const ball = () => (wide ? 13 : 11) * far;
 function drawRequest() {
-  const size = step(stops[0].leave, stops[0].leave + 0.6 * BEAT, t) * (1 - step(T - LAND - 0.15, T - LAND + 0.1, t));
+  const size = step(stops[0].leave, stops[0].leave + 0.6 * BEAT, t);
   const [ox, oy] = toScreen(...(jump ? dotAt() : requestAt(Math.max(0, t - 0.04)))), [x, y] = toScreen(...dotAt());
-  if (!size || (boxed && !jump)) return;
+  if (!size || ended || (boxed && !jump)) return;
   const speed = Math.hypot(x - ox, y - oy), s = stops[stopAt(t)], since = started && t < tOut ? t - s.arrive : -1;
   // In a cable it is a pulse of light that fits between the walls. At a stop it is a ball again.
   const n = stopAt(t), wired = calm || jump ? 0 : t >= tOut ? cabled : n > 0 && n < 4 ? (stops[n - 1].through ? 1 : step(s.depart, s.depart + 0.2, t)) * (s.through ? 1 : 1 - step(s.arrive - 0.15, s.arrive, t)) : 0;
   const long = calm ? 1 : mix(1 + clamp(speed / 26, 0, 0.9), 2, wired);
-  const bounce = since > 0 && !calm ? 1 + 0.45 * Math.exp(-5 * since) * Math.cos(15 * since) : 1, r = mix((wide ? 13 : 11) * bounce, bore() * 0.65, wired) * far * size;
+  const bounce = since > 0 && !calm ? 1 + 0.45 * Math.exp(-5 * since) * Math.cos(15 * since) : 1, r = mix(ball() * bounce, bore() * 0.65 * far, wired) * size;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (since > 0 && since < 2 * BEAT && playing && !calm) {
     const p = since / (2 * BEAT);
@@ -770,8 +772,18 @@ function frame(now) {
   wall = started && !ended ? t : wall + dt;
   draw();
   if (started) hud();
-  if (started && t >= T && !ended) { ended = true; $('outro').hidden = false; document.body.className = ''; $('ctl').hidden = true; $('top').hidden = wide; }
+  if (started && t >= T && !ended) { ended = true; $('outro').hidden = false; document.body.className = ''; $('ctl').hidden = true; $('top').hidden = wide; if (!calm) launch(); }
   requestAnimationFrame(frame);
+}
+// The ball flies from your screen to the end page, then opens out into the button for the next ride.
+function launch() {
+  const b = $('again').getBoundingClientRect(), [x, y] = toScreen(...requestAt(T)), r = ball();
+  const dot = { clipPath: `inset(${b.height / 2 - r}px ${b.width / 2 - r}px round ${r}px)`, color: C.lime };
+  $('again').animate([
+    { ...dot, transform: `translate(${x - b.x - b.width / 2}px, ${y - b.y - b.height / 2}px)`, easing: 'ease-in-out' },
+    { ...dot, transform: 'none', offset: 0.5, easing: 'ease-out' },
+    { clipPath: `inset(0px 0px round ${b.height / 2}px)`, color: C.darkest, transform: 'none' },
+  ], 2000 * BEAT);
 }
 
 // ---- Words and controls ----
