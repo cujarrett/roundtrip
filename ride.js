@@ -78,7 +78,7 @@ function place() {
 
 // go is the trip there and hold is the stay, both in beats.
 // Where the camera makes a big move, the words are one short line, so there is time to read them.
-// From cloudflared on, eight beats a stop puts every landing on the first beat of a bar.
+// From cloudflared on, each stop takes eight beats, so the pace stays even.
 
 // Every line is straight runs joined by true quarter circles, like bent tube.
 function track(points, r) {
@@ -119,7 +119,7 @@ function plan() {
     { rect: phone ? box(g.you, 8, -4, 84, 118) : box(g.you, -8, -6, 116, 84), go: 2, hold: 0, late: 2, crumb: ['Your screen'],
       path: [device, device],
       head: "Encrypted before it leaves.", say: "" },
-    { rect: box(g.edge, -5, -5, 110, 88), go: 3, hold: 6, crumb: ['Internet', 'Cloudflare'],
+    { rect: box(g.edge, -5, -5, 110, 88), go: 4, hold: 6, crumb: ['Internet', 'Cloudflare'],
       path: track([device, [device[0], floor], [dip, floor], [dip, floor + 2 * turn], [dip + 2 * turn, floor + 2 * turn], [dip + 2 * turn, door[1]], door], turn),
       head: "Cloudflare checks it first.", say: "Attacks and bots stop here." },
     { rect: box(g.rack, -10, -10, 544, 332), go: 5, hold: 0, late: 1, through: true, crumb: ['Homelab'],
