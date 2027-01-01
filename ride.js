@@ -444,7 +444,7 @@ function drawEdge(k) {
 // The rack's fine lines. Coordinates come from docs/rack/rack.html in the homelab repo.
 const NODES = [[53.7, 128.3], [274.3, 128.3], [53.7, 217.2], [274.3, 217.2]];
 const JACKS = [...Array(8).keys()].map((i) => 296.6 + i * 19.5).concat(452.6), PORTS = [...Array(8).keys()].map((i) => 296.4 + i * 17.05).concat(441.6);
-const GRAIN = new Path2D(), SCREWS = new Path2D(), PLUGS = new Path2D(), VENTS = new Path2D(), SLASH = new Path2D();
+const GRAIN = new Path2D(), SCREWS = new Path2D(), PLUGS = new Path2D();
 for (let i = 0; i < 5; i++) {
   const o = 3 + i * 3.1, bow = [2, -1.4, 1, -2, 1.5][i];
   GRAIN.addPath(new Path2D(`M22 ${o}C180 ${o + bow} 330 ${o - bow} 502 ${o}M22 ${285.7 + o}C160 ${285.7 + o - bow} 350 ${285.7 + o + bow} 502 ${285.7 + o}M${o} 2C${o + bow} 100 ${o - bow} 210 ${o} 302M${505 + o} 2C${505 + o - bow} 90 ${505 + o + bow} 200 ${505 + o} 302`));
@@ -457,8 +457,9 @@ const CORD = [0, 1, 2, 3, 8].map((i, n) => {
   const a = [JACKS[i] + 8.2, 47], b = [PORTS[i] + 7, 88], bow = [11, 8, 12, 9, 13][n];
   return [...Array(21).keys()].map((q) => { const p = q / 20, m = 1 - p, at = (w, x, y, z) => m ** 3 * w + 3 * m * m * p * x + 3 * m * p * p * y + p ** 3 * z; return [at(a[0], a[0] - bow, b[0] - bow, b[0]), at(a[1], 62, 72, b[1])]; });
 });
-VENTS.addPath(new Path2D('M6 5 H100 L84 30 H6 Z M118 5 H190 V43 H136 L150 30 H104 Z'));
-for (let x = -60; x < 210; x += 3.2) SLASH.addPath(new Path2D(`M${x} 48L${x + 40} 0`));
+// The front of an MS-A2, in mm: the open slots, and the edge of the panel that holds the ports.
+const SLOTS = new Path2D('M8.9 10.7l13.4 13.4M9.4 4.9l19.2 19.2M15.7 4.9l19.2 19.2M21.9 4.9l13.1 13.1M28.2 4.9l7 7M34.5 4.9l5.8 5.8M40.7 4.9l5.8 5.8M47 4.9l5.8 5.8M53.3 4.9l5.8 5.8M65.9 17.5l6.6 6.6M59.6 4.9l19.2 19.2M65.8 4.9l19.2 19.2M72.1 4.9l19.2 19.2M78.4 4.9l19.2 19.2M84.6 4.9l19.2 19.2M90.9 4.9l19.2 19.2M97.2 4.9l14.8 14.8M103.5 4.9l14.8 14.8M109.7 4.9l14.8 14.8M116 4.9l14.8 14.8M122.3 4.9l8.5 8.5M128.5 4.9l5.8 5.8M134.8 4.9l5.8 5.8M141.1 4.9l5.8 5.8M147.3 4.9l5.8 5.8M153.6 4.9l5.8 5.8M159.9 4.9l24.1 24.1M166.2 4.9l20.1 20.1M172.4 4.9l13.7 13.7M178.7 4.9l7.6 7.6M124.3 32l8.4 8.4M135.1 36.5l3.9 3.9M138.8 34l6.4 6.4M143.1 32l8.4 8.4M153.2 35.8l4.6 4.6M159.4 35.8l4.6 4.6M165.7 35.8l4.6 4.6M169.1 32.9l7.5 7.5');
+const EDGE = new Path2D('M2.2 27.1H113L131.6 45.7');
 
 function drawRack(k) {
   const L = { line: C.ink, k }, fine = clamp((k - 0.35) / 0.6);
@@ -592,21 +593,22 @@ function podsPage(vms, p, o) {
 
 // The power button is lit, with a soft white glow around it.
 function drawPower(k) {
-  const glow = ctx.createRadialGradient(28, 36.5, 1.5, 28, 36.5, 5.5);
+  const glow = ctx.createRadialGradient(21.3, 35.15, 1.5, 21.3, 35.15, 5.5);
   glow.addColorStop(0, '#ffffff80'); glow.addColorStop(1, '#ffffff00');
-  shape(22.5, 31, 11, 11, { fill: glow, r: 5.5 });
-  shape(26, 34.5, 4, 4, { fill: C.ink, line: C.ink, k, px: 1, r: 2 });
+  shape(15.8, 29.65, 11, 11, { fill: glow, r: 5.5 });
+  shape(19.5, 34.4, 3.6, 1.5, { fill: C.ink, r: 0.3 });
 }
 function face(k, i) {
   const L = { line: C.ink, k };
   shape(0, 0, 196, 48, { ...L, fill: C.field, px: 2, r: 2.5 });
   if (k > 0.35) {
-    ctx.save(); ctx.clip(VENTS); strokes(SLASH, 1, k, 0.3); ctx.restore();
-    strokes(VENTS, 1, k);
-    shape(10, 34, 9, 5, { ...L, px: 1, r: 0.8 }); drawPower(k);
-    for (const x of [35, 51, 67]) { shape(x, 34, 12.5, 5, { ...L, px: 1, r: 0.6 }); shape(x + 1.5, 35.6, 9.5, 1.4, { ...L, px: 1 }); }
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = C.darkest; ctx.stroke(SLOTS); ctx.restore();
+    strokes(EDGE, 1, k, 0.5);
+    shape(14.4, 32, 13.8, 6.3, { ...L, px: 1, r: 0.6 }); drawPower(k);
+    shape(40.1, 32.5, 5.6, 5.6, { ...L, fill: C.darkest, px: 1, r: 2.8 });
+    for (const x of [50.7, 68.8, 87.1]) { shape(x, 32.3, 13.8, 6.4, { ...L, fill: C.darkest, px: 1, r: 0.8 }); shape(x + 1.1, 35, 11.6, 2.1, { fill: x < 80 ? C.ink : C.soft }); }
   }
-  shape(85, 32.6, 33, 9, { fill: C.ink, r: 4.5 }); text(`NODE ${i + 1}`, 101.5, 39.2, 5.6, C.darkest, { weight: 800, align: 'center', k });
+  shape(104, 41.3, 19, 4.8, { fill: C.ink, r: 0.8 }); text(`NODE ${i + 1}`, 113.5, 45.2, 4.2, C.darkest, { weight: 800, align: 'center', k });
 }
 function drawNode(k) {
   shape(0, 0, 196, 48, { fill: C.deep, line: C.ink, k, px: 2, r: 1 });
