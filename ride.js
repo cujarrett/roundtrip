@@ -112,7 +112,7 @@ function plan() {
   const runs = [[[460.8, 30.6]], CORD[4], CORD[0].toReversed(), flow].map((run) => run.map((p) => pt(g.rack, ...p))), wired = runs.flat();
   const gaps = runs.slice(0, -1).map(((n) => (run) => (n += run.length))(0));
   // A pod with some of its neighbors showing. Phones stay closer so the words stay readable.
-  const near = (id) => (wide ? (phone ? box(g[id], -40, -42, 180, 146) : box(g[id], -50, -42, 200, 170)) : box(g[id], -24, -14, 148, 124));
+  const near = (id) => (wide ? (phone ? box(g[id], -40, -42, 180, 146) : box(g[id], -85, -60, 270, 230)) : box(g[id], -38, -22, 176, 150));
   // The cable goes in behind the rack: under it in a row, over it on a tall screen, where the rack sits below Cloudflare.
   // In a row it comes up under the switch, just inside the foot. The request is out of sight from there to the first cord.
   const way = row ? [[850, door[1]], [850, 392], [pt(g.rack, 425, 0)[0], 392], pt(g.rack, 425, 304)] : [[380, door[1]], [380, 292], [jack[0], 292], [jack[0], g.rack.y]];
@@ -145,7 +145,7 @@ function plan() {
     { rect: near('spa'), go: 4, hold: 4, crumb: ['Node 1', 'worker-3', 'roundtrip'],
       path: hop(top('traefik'), top('spa'), lane, bend),
       head: "This pod served your page.", say: "Now it asks homelab-stats for live numbers." },
-    { rect: wide ? (phone ? box(g.spa, -10, -42, 221, 146) : box(g.spa, -30, -42, 261, 170)) : box(g.spa, -2, -22, 205, 124), go: 4, hold: 6, crumb: ['Node 1', 'worker-3', 'homelab-stats'],
+    { rect: wide ? (phone ? box(g.spa, -10, -42, 221, 146) : box(g.spa, -55, -60, 311, 230)) : box(g.spa, -14, -26, 229, 140), go: 4, hold: 6, crumb: ['Node 1', 'worker-3', 'homelab-stats'],
       path: hop(top('spa'), pt(g.api, 64, -1), lane, bend),
       head: "Istio checks both IDs.", say: "Then my Go app answers." },
   ];
