@@ -23,7 +23,7 @@ const ctx = $('c').getContext('2d', { alpha: false });
 // row: the route reads left to right. Otherwise the rack sits under your screen and Cloudflare.
 // wide: there is room for one bar of words across the top. Half a big screen has that and still stacks the route.
 let W, H, dpr, row, wide, ui = 1, far = 1, inset = { top: 0, bottom: 0 };
-let spots, stops = [], T, tOut, t = 0, cur = 0, shown = '', result = null;
+let spots, stops = [], home = [], T, tOut, t = 0, cur = 0, shown = '', result = null;
 let playing = false, started = false, ended = false, rush = null, jump = null, last = 0;
 // zoom: 0 is the stop's own view and 1 is the whole route.
 let zoom = 0, zoomTo = 0, zoomAt = '';
@@ -52,7 +52,9 @@ const NAMED = {
   control: { 1: 'Traefik', 2: 'Cilium', 3: 'API server', 5: 'Alloy', 6: 'Envoy', 7: 'Scheduler', 9: 'Node exporter', 10: 'Istio', 11: 'Controller manager' },
 };
 // Seconds the camera takes to pull all the way back out.
-const BACK = 6 * BEAT;
+const BACK = 4 * BEAT;
+// The request is back at your screen this many seconds before the end page.
+const LAND = 0.35;
 const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
 
 function place() {
@@ -153,6 +155,10 @@ function plan() {
   stops = list.map((s) => { const d = at, go = s.go * BEAT, a = d + go; at = a + s.hold * BEAT; return { ...s, go, depart: d, arrive: a, leave: at, len: lengths(s.path, s.gaps) }; });
   tOut = at;
   T = tOut + BACK + 2 * BEAT;
+  // The way back is one line through every leg. Each moment's share of it grows with the view,
+  // so the request crosses the screen at one speed while the camera pulls out.
+  home = [0];
+  for (let n = 1; n <= 240; n++) home.push(home[n - 1] + viewBack(tOut + (n / 240) * (T - LAND - tOut)).w * step(0, 0.15, n / 240) * (1 - step(0.85, 1, n / 240)));
 }
 // A gap counts as a short step however far apart its ends are.
 function lengths(p, gaps = []) {
@@ -223,14 +229,14 @@ function flight(a, b, p) {
 const stopAt = (time) => { let i = 0; while (i < stops.length - 1 && time >= stops[i + 1].depart) i++; return i; };
 const viewOf = (i) => (i < 0 ? openView() : view(stops[i].rect, free()));
 
+function viewBack(time) {
+  // A narrow screen shows the way back above its card, then settles into the end page as the card fades.
+  if (!wide && time > tOut + BACK) return flight(zoomedOut(), openView(), ease(clamp((time - tOut - BACK) / (T - tOut - BACK))));
+  return flight(viewOf(stops.length - 1), wide ? openView() : zoomedOut(), step(0, BACK, time - tOut));
+}
 function cameraAt(time) {
   if (!started) return openView();
-  if (time >= tOut) {
-    // A narrow screen shows the way back above its card, then settles into the end page as the card fades.
-    const above = !wide, home = ease(clamp((time - tOut) / BACK));
-    if (above && time > tOut + BACK) return flight(zoomedOut(), openView(), ease(clamp((time - tOut - BACK) / (T - tOut - BACK))));
-    return flight(viewOf(stops.length - 1), above ? zoomedOut() : openView(), home);
-  }
+  if (time >= tOut) return viewBack(time);
   const i = stopAt(time), s = stops[i];
   // The camera stands still at a stop, so the words stay sharp.
   if (time >= s.arrive) return viewOf(i);
@@ -245,25 +251,11 @@ function requestAt(time) {
     const i = stopAt(time);
     return along(stops[i], pace(i, time));
   }
-  // On the way back the request climbs the same path at the pace the view opens up.
-  const p = clamp((time - tOut) / BACK), w = cameraAt(Math.min(time, tOut + BACK)).w;
-  let hi = viewOf(stops.length - 1).w;
-  for (let i = stops.length - 1; i > 3; i--) {
-    const up = Math.max(hi * 1.3, viewOf(i - 1).w);
-    if (w < up) return along(stops[i], 1 - clamp(Math.log(w / hi) / Math.log(up / hi)));
-    hi = up;
-  }
-  const q = ease(clamp((time - tOut - pullStart(hi)) / (T - 0.3 - tOut - pullStart(hi)))) * 3;
-  cabled = step(0, 0.2, q);
-  const back = Math.min(2, Math.floor(q));
-  return along(stops[3 - back], 1 - (q - back));
-}
-// The second of the return when the rack is back in full view.
-const pulls = new Map();
-function pullStart(w) {
-  const key = `${W}x${H}`;
-  if (!pulls.has(key)) { let s = 0; while (s < BACK && cameraAt(tOut + s).w < w) s += 0.05; pulls.set(key, s); }
-  return pulls.get(key);
+  const p = 240 * clamp((time - tOut) / (T - LAND - tOut)), n = Math.min(239, Math.floor(p));
+  let i = stops.length - 1, gone = (mix(home[n], home[n + 1], p - n) / home[240]) * stops.reduce((sum, s) => sum + s.len.at(-1), 0);
+  while (i > 1 && gone > stops[i].len.at(-1)) gone -= stops[i--].len.at(-1);
+  cabled = i > 3 ? 0 : i < 3 ? 1 : step(0, 60, gone);
+  return along(stops[i], 1 - gone / stops[i].len.at(-1));
 }
 
 // ---- Drawing ----
@@ -737,7 +729,7 @@ function draw() {
 // The request stretches as it speeds up and sends out a ring where it lands.
 // It grows as it leaves the button and shrinks back in at the end, so no ball sits on the button.
 function drawRequest() {
-  const size = step(stops[0].leave, stops[0].leave + 0.6 * BEAT, t) * (1 - step(T - 0.6, T - 0.3, t));
+  const size = step(stops[0].leave, stops[0].leave + 0.6 * BEAT, t) * (1 - step(T - LAND - 0.15, T - LAND + 0.1, t));
   const [ox, oy] = toScreen(...(jump ? dotAt() : requestAt(Math.max(0, t - 0.04)))), [x, y] = toScreen(...dotAt());
   if (!size || (boxed && !jump)) return;
   const speed = Math.hypot(x - ox, y - oy), s = stops[stopAt(t)], since = started && t < tOut ? t - s.arrive : -1;
@@ -894,7 +886,6 @@ function resize() {
   dpr = Math.min(devicePixelRatio || 1, 3);
   $('c').width = Math.round(W * dpr);
   $('c').height = Math.round(H * dpr);
-  pulls.clear();
   place();
   plan();
 }
