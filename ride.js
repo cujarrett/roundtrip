@@ -59,7 +59,7 @@ function place() {
   const g = {};
   g.you = row ? { x: phone ? 30 : 0, y: phone ? 40 : 120, s: 2.7 } : phone ? { x: -46, y: 0, s: 2.7 } : { x: 12, y: 40, s: 2.2 };
   g.edge = row ? { x: 500, y: 90, s: 3 } : { x: 320, y: 0, s: 3 };
-  g.rack = row ? { x: 900, y: 60, s: 1.15 } : { x: 9, y: 350, s: 1.15 };
+  g.rack = row ? { x: 900, y: 0, s: 1.15 } : { x: 9, y: 350, s: 1.15 };
   g.node = inside(g.rack, 53.7, 128.3, 1);
   VMS.forEach(([name, cols, rows], i) => {
     const vm = (g[name] = inside(g.node, 4 + i * 48, 2, 0.44));
@@ -113,19 +113,23 @@ function plan() {
   const gaps = runs.slice(0, -1).map(((n) => (run) => (n += run.length))(0));
   // A pod with some of its neighbors showing. Phones stay closer so the words stay readable.
   const near = (id) => (wide ? (phone ? box(g[id], -40, -42, 180, 146) : box(g[id], -50, -42, 200, 170)) : box(g[id], -24, -14, 148, 124));
-  // The cable goes in behind the top of the rack. The request is out of sight from there to the first cord.
-  const roof = [jack[0], g.rack.y], street = track([door, ...(row ? [[850, door[1]], [850, 0], [jack[0], 0]] : [[380, door[1]], [380, 292], [jack[0], 292]]), roof], 50);
+  // The cable goes in behind the rack: under it in a row, over it on a tall screen, where the rack sits below Cloudflare.
+  // In a row it comes up under the switch, just inside the foot. The request is out of sight from there to the first cord.
+  const way = row ? [[850, door[1]], [850, 392], [pt(g.rack, 425, 0)[0], 392], pt(g.rack, 425, 304)] : [[380, door[1]], [380, 292], [jack[0], 292], [jack[0], g.rack.y]];
+  const street = track([door, ...way], 50);
+  // The rack with its feet, and in a row also the cable that hangs under it.
+  const whole = box(g.rack, -10, -10, 544, row ? 362 : 332);
   const list = [
-    { rect: phone ? box(g.you, 8, -4, 84, 118) : box(g.you, -8, -6, 116, 84), go: 2, hold: 0, late: 2, crumb: ['Your screen'],
+    { rect: phone ? box(g.you, 8, -4, 84, 118) : box(g.you, -8, -6, 116, 84), go: 4, hold: 0, late: 2, crumb: ['Your screen'],
       path: [device, device],
       head: "Encrypted before it leaves.", say: "" },
-    { rect: box(g.edge, -5, -5, 110, 88), go: 4, hold: 6, crumb: ['Internet', 'Cloudflare'],
+    { rect: box(g.edge, -5, -5, 110, 88), go: 5, hold: 6, crumb: ['Internet', 'Cloudflare'],
       path: track([device, [device[0], floor], [dip, floor], [dip, floor + 2 * turn], [dip + 2 * turn, floor + 2 * turn], [dip + 2 * turn, door[1]], door], turn),
       head: "Cloudflare checks it first.", say: "Attacks and bots stop here." },
-    { rect: box(g.rack, -10, -10, 544, 332), go: 5, hold: 0, late: 1, through: true, crumb: ['Homelab'],
+    { rect: whole, go: 5, hold: 0, late: 1, through: true, crumb: ['Homelab'],
       path: [...street, jack], gaps: [street.length],
       head: "A tunnel, so no open ports.", say: "" },
-    { rect: box(g.rack, -10, -10, 544, 332), go: 4, hold: 0, late: 3, crumb: ['Homelab', 'Node 1'],
+    { rect: whole, go: 4, hold: 0, late: 3, crumb: ['Homelab', 'Node 1'],
       path: wired, gaps, dashed: gaps.at(-1),
       head: "My homelab.", say: stats ? `This cluster runs ${podTotal()} pods. I have two clusters.` : 'It runs Kubernetes.' },
     { rect: near('cloudflared'), go: 4, hold: 4, crumb: ['Node 1', 'worker-2', 'cloudflared'],
@@ -437,7 +441,7 @@ function drawEdge(k) {
   ['cf-connecting-ip: <your address>', `cf-ipcity: ${city}`].forEach((l, i) => { grow(hit(1, i + 2), [50, 36][i], 60 + i * 6.6, () => text(l, 10, 61.4 + i * 6.6, 3.9, C.lime, { ...o, font: MONO, weight: 600, fit: 80 })); });
 }
 
-// The rack's fine lines. Coordinates come from docs/homelab-2/rack.html in the homelab repo.
+// The rack's fine lines. Coordinates come from docs/rack/rack.html in the homelab repo.
 const NODES = [[53.7, 128.3], [274.3, 128.3], [53.7, 217.2], [274.3, 217.2]];
 const JACKS = [...Array(8).keys()].map((i) => 296.6 + i * 19.5).concat(452.6), PORTS = [...Array(8).keys()].map((i) => 296.4 + i * 17.05).concat(441.6);
 const GRAIN = new Path2D(), SCREWS = new Path2D(), PLUGS = new Path2D(), VENTS = new Path2D(), SLASH = new Path2D();
@@ -458,6 +462,7 @@ for (let x = -60; x < 210; x += 3.2) SLASH.addPath(new Path2D(`M${x} 48L${x + 40
 
 function drawRack(k) {
   const L = { line: C.ink, k }, fine = clamp((k - 0.35) / 0.6);
+  for (const x of [40, 450]) shape(x, 301, 34, 8.6, { ...L, fill: C.darkest, px: 2, r: 2 });
   shape(0, 0, 524, 304.7, { ...L, fill: C.deep, px: 2.5, r: 9 });
   if (fine) strokes(GRAIN, 1, k, 0.18 * fine);
   shape(19, 19, 486, 266.7, { ...L, fill: C.darkest, px: 2, r: 4 });
